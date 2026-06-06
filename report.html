@@ -395,7 +395,7 @@ function goStep(n){
     if(!by){ showToast('Select your name first','err'); return; }
     // Set today's date if empty and trigger Square pull
     if(!document.getElementById('date').value){
-      var d=new Date(); document.getElementById('date').value=(d.getMonth()+1)+'/'+d.getDate()+'/'+d.getFullYear();
+      var d=new Date(); document.getElementById('date').value=('0'+(d.getMonth()+1)).slice(-2)+'/'+('0'+d.getDate()).slice(-2)+'/'+d.getFullYear();
       pullSquareData();
     }
   }
@@ -509,6 +509,19 @@ function apiFetch(params){
   });
 }
 
+function squareFetch(date){
+  return new Promise(function(resolve){
+    var cbName='ssc_sq_'+Date.now();
+    var url=PL_APP_URL+'?'+new URLSearchParams({action:'getSquareData',date:date,callback:cbName}).toString();
+    window[cbName]=function(data){ delete window[cbName]; var el=document.getElementById(cbName); if(el)el.remove(); resolve(data); };
+    var script=document.createElement('script');
+    script.id=cbName; script.src=url;
+    script.onerror=function(){ delete window[cbName]; script.remove(); resolve(null); };
+    document.body.appendChild(script);
+    setTimeout(function(){ if(window[cbName]){ delete window[cbName]; var el=document.getElementById(cbName); if(el)el.remove(); resolve(null); } },10000);
+  });
+}
+
 async function submitReport(){
   var btn = document.getElementById('submit-btn');
   btn.disabled = true;
@@ -574,7 +587,7 @@ function showToast(msg, type){
 // Set today's date on load
 window.onload = function(){
   var d=new Date();
-  document.getElementById('date').value=(d.getMonth()+1)+'/'+d.getDate()+'/'+d.getFullYear();
+  document.getElementById('date').value=('0'+(d.getMonth()+1)).slice(-2)+'/'+('0'+d.getDate()).slice(-2)+'/'+d.getFullYear();
   liveCalc();
 };
 </script>
