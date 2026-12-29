@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111111">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SocialHub">
+<title>SocialHub</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<style>
+:root{--bg:#111;--card:#1c1b19;--line:#2e2c29;--ink:#f4efe6;--mute:#9b958b;--accent:#e8b04a;--ok:#5bb37f;--warn:#e0894a;--bad:#d9534f}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;min-height:100%}
+body{padding:env(safe-area-inset-top) 0 calc(72px + env(safe-area-inset-bottom))}
+h1,h2,h3{font-family:Oswald,sans-serif;letter-spacing:.5px;text-transform:uppercase;font-weight:700}
+header{display:flex;align-items:center;gap:10px;padding:14px 16px 8px}
+header img{width:34px;height:34px;border-radius:8px}
+header h1{font-size:20px;flex:1}
+header small{color:var(--mute);font-size:12px}
+main{padding:4px 14px 20px;max-width:640px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+.day{font-family:Oswald;color:var(--accent);font-size:14px;margin:18px 4px 4px;text-transform:uppercase;letter-spacing:1px}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+.title{font-weight:600;font-size:16px}
+.sub{color:var(--mute);font-size:13px}
+.pill{font-size:11px;font-weight:600;padding:3px 8px;border-radius:99px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
+.p-open{background:#2b3a2f;color:var(--ok)}.p-requested{background:#3d2f20;color:var(--warn)}.p-confirmed{background:#24323d;color:#7fb8e0}.p-mine{background:var(--accent);color:#111}
+.shift{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+button,.btn{font:600 14px Inter,sans-serif;border:0;border-radius:10px;padding:10px 14px;background:var(--accent);color:#111;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.small{padding:7px 11px;font-size:13px}
+button.danger{background:transparent;color:var(--bad);border:1px solid #5a2b2a}
+button:disabled{opacity:.5}
+input,select,textarea{width:100%;font:15px Inter,sans-serif;background:#0c0c0b;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px;margin:4px 0 10px}
+label{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.5px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0c0c0b;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;background:none;color:var(--mute);border-radius:0;padding:12px 4px 10px;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:3px}
+nav button.on{color:var(--accent)}
+nav svg{width:22px;height:22px}
+.empty{color:var(--mute);text-align:center;padding:40px 10px}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:#111;padding:10px 16px;border-radius:10px;font-weight:600;display:none;z-index:9;max-width:90%}
+.install{background:#2a2418;border:1px solid #5a4a26}
+.center{max-width:380px;margin:8vh auto 0;text-align:center}
+.center img{width:120px;border-radius:24px;margin-bottom:14px}
+.tabs{display:flex;gap:8px;margin:6px 0 4px;overflow-x:auto}
+.tabs button{white-space:nowrap}
+.check{display:flex;align-items:center;gap:8px;margin:0 0 12px}.check input{width:auto;margin:0}
+.badge{background:var(--bad);color:#fff;border-radius:99px;font-size:10px;padding:1px 6px;margin-left:4px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast"></div>
+
+<script>
+const CFG = window.SSC_CONFIG || {};
+const $ = s => document.querySelector(s);
+const store = {
+  get(k){ try{ return JSON.parse(localStorage.getItem('sh_'+k)); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem('sh_'+k, JSON.stringify(v)); }catch(e){} },
+  del(k){ try{ localStorage.removeItem('sh_'+k); }catch(e){} }
+};
+const S = { token: store.get('token'), me: store.get('me'), data: store.get('schedule'), view: 'schedule', adminTab: 'approvals', staff: null, edit: null, busy: false };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function toast(msg, ms=2600){ const t=$('#toast'); t.textContent=msg; t.style.display='block'; clearTimeout(toast.t); toast.t=setTimeout(()=>t.style.display='none', ms); }
+
+async function api(action, params={}){
+  if(!CFG.API_URL) throw new Error('App not connected yet. Add the API URL in config.js.');
+  const res = await fetch(CFG.API_URL, { method:'POST', body: JSON.stringify({ action, token:S.token, ...params }) });
+  const j = await res.json();
+  if(!j.ok){ if(j.error==='AUTH'){ signOut(true); throw new Error('Please sign in again.'); } throw new Error(j.error); }
+  return j.data;
+}
+
+/* ---------- dates ---------- */
+const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function dayLabel(d){ const [y,m,dd]=d.split('-').map(Number); const dt=new Date(y,m-1,dd); const t=new Date(); t.setHours(0,0,0,0);
+  const diff=Math.round((dt-t)/864e5); const base=`${DOW[dt.getDay()]} ${MON[m-1]} ${dd}`; return diff===0?`Today · ${base}`:diff===1?`Tomorrow · ${base}`:base; }
+function t12(t){ if(!t) return ''; let [h,m]=t.split(':').map(Number); const ap=h>=12?'pm':'am'; h=h%12||12; return m?`${h}:${String(m).padStart(2,'0')}${ap}`:`${h}${ap}`; }
+const span=(a,b)=> a||b ? `${t12(a)}${b?'–'+t12(b):''}` : '';
+const todayStr=()=>{ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+
+/* ---------- load ---------- */
+async function load(quiet){
+  if(!S.token) return render();
+  try{ S.data = await api('schedule'); S.me = S.data.me; store.set('schedule', S.data); store.set('me', S.me); }
+  catch(e){ if(!quiet) toast(e.message); }
+  render();
+}
+
+/* ---------- actions ---------- */
+async function doLogin(ev){
+  ev.preventDefault(); const name=$('#ln').value, pin=$('#lp').value; const b=ev.submitter; b.disabled=true;
+  try{ const r=await api('login',{name,pin}); S.token=r.token; S.me=r.me; store.set('token',r.token); store.set('me',r.me); await load(); toast(`Welcome, ${r.me.name.split(' ')[0]}`); }
+  catch(e){ toast(e.message); b.disabled=false; }
+}
+function signOut(silent){ if(!silent && S.token) api('logout').catch(()=>{}); S.token=null; S.me=null; S.data=null; ['token','me','schedule'].forEach(store.del); render(); }
+async function act(fn, ok){ if(S.busy) return; S.busy=true; try{ await fn(); if(ok) toast(ok); await load(true); }catch(e){ toast(e.message); } S.busy=false; }
+const claim   = id => act(()=>api('claim',{shiftId:id}), S.me.role==='admin'?'Shift is yours':'Requested. Waiting on approval');
+const release = id => { if(confirm('Give this shift back?')) act(()=>api('release',{shiftId:id}), 'Shift released'); };
+const decide  = (id,ok) => act(()=>api('decide',{shiftId:id, approve:ok}), ok?'Approved':'Declined');
+
+/* ---------- views ---------- */
+function shiftRow(s, admin){
+  const mine = s.claimedBy===S.me.id;
+  const pill = mine ? `<span class="pill p-mine">${s.status==='requested'?'Requested':'Yours'}</span>` : `<span class="pill p-${s.status}">${s.status==='open'?'Open':s.status==='requested'?'Requested':'Filled'}</span>`;
+  let btn='';
+  if(s.status==='open') btn=`<button class="small" onclick="claim('${s.id}')">Take it</button>`;
+  else if(mine) btn=`<button class="small ghost" onclick="release('${s.id}')">Give back</button>`;
+  else if(admin && s.status==='requested') btn=`<button class="small" onclick="decide('${s.id}',true)">Approve</button>`;
+  return `<div class="shift row"><div class="grow"><div class="title" style="font-size:14px">${esc(s.role)} <span class="sub">${span(s.start,s.end)}</span></div>
+    <div class="sub">${s.claimedName?esc(s.claimedName):'Nobody yet'}${s.pay?' · '+esc(s.pay):''}</div></div>${pill}${btn}</div>`;
+}
+function bookingCard(b, shifts, admin){
+  return `<div class="card"><div class="row"><div class="grow"><div class="title">${esc(b.title)}</div>
+    <div class="sub">${span(b.start,b.end)}${b.location?' · '+esc(b.location):''}</div>
+    ${b.address?`<div class="sub"><a style="color:var(--mute)" href="https://maps.google.com/?q=${encodeURIComponent(b.address)}" target="_blank">${esc(b.address)}</a></div>`:''}</div>
+    ${admin?`<button class="small ghost" onclick="editBooking('${b.id}')">Edit</button>`:''}</div>
+    ${b.status==='tentative'?'<div class="sub" style="color:var(--warn);margin-top:6px">Tentative</div>':''}
+    ${b.notes?`<div class="sub" style="margin-top:6px">${esc(b.notes)}</div>`:''}
+    ${shifts.map(s=>shiftRow(s,admin)).join('') || '<div class="sub shift">No shifts posted</div>'}</div>`;
+}
+function scheduleView(onlyMine){
+  const d=S.data; if(!d) return '<div class="empty">Loading…</div>';
+  const admin=isAdmin(); const today=todayStr();
+  let list=d.bookings.filter(b=>b.date>=today && b.status!=='cancelled');
+  const byB=id=>d.shifts.filter(s=>s.bookingId===id);
+  if(onlyMine) list=list.filter(b=>byB(b.id).some(s=>s.claimedBy===S.me.id));
+  if(!list.length) return `<div class="empty">${onlyMine?'No shifts yet. Open Schedule and take one.':'No upcoming bookings yet.'}</div>`;
+  let out='', last='';
+  list.forEach(b=>{ if(b.date!==last){ out+=`<div class="day">${dayLabel(b.date)}</div>`; last=b.date; }
+    out+=bookingCard(b, onlyMine?byB(b.id).filter(s=>s.claimedBy===S.me.id):byB(b.id), admin); });
+  const openCount=d.shifts.filter(s=>s.status==='open' && list.some(b=>b.id===s.bookingId)).length;
+  return (!onlyMine && openCount?`<div class="sub" style="margin:4px">${openCount} open shift${openCount>1?'s':''}</div>`:'') + out;
+}
+
+/* ---------- owner tools ---------- */
+const isAdmin=()=>S.me && (S.me.role==='admin'||S.me.role==='owner');
+function adminView(){
+  const t=S.adminTab;
+  const tabs=`<div class="tabs">${[['approvals','Approvals'],['booking','New booking'],['crew','Crew']].map(([k,l])=>`<button class="small ${t===k?'':'ghost'}" onclick="S.adminTab='${k}';S.edit=null;render()">${l}${k==='approvals'&&pending().length?`<span class="badge">${pending().length}</span>`:''}</button>`).join('')}</div>`;
+  if(t==='approvals'){
+    const p=pending();
+    return tabs + (p.length? p.map(s=>{ const b=S.data.bookings.find(x=>x.id===s.bookingId)||{};
+      return `<div class="card"><div class="title">${esc(s.claimedName)} → ${esc(s.role)}</div><div class="sub">${esc(b.title)} · ${b.date?dayLabel(b.date):''} ${span(s.start||b.start,s.end||b.end)}</div>
+      <div class="row" style="margin-top:10px;gap:8px"><button onclick="decide('${s.id}',true)">Approve</button><button class="ghost" onclick="decide('${s.id}',false)">Decline</button></div></div>`; }).join('')
+      : '<div class="empty">Nothing waiting on you.</div>');
+  }
+  if(t==='booking') return tabs + bookingForm();
+  if(t==='crew') return tabs + crewView();
+}
+const pending=()=>S.data? S.data.shifts.filter(s=>s.status==='requested'):[];
+function editBooking(id){ S.view='admin'; S.adminTab='booking'; S.edit=S.data.bookings.find(b=>b.id===id)||null; render(); scrollTo(0,0); }
+function bookingForm(){
+  const b=S.edit||{date:todayStr(),type:'market',public:true,status:'confirmed'};
+  const shifts=b.id?S.data.shifts.filter(s=>s.bookingId===b.id):[];
+  return `<form class="card" onsubmit="saveBooking(event)">
+    <h3 style="margin-bottom:10px">${b.id?'Edit booking':'New booking'}</h3>
+    <label>Title</label><input id="bt" required placeholder="Ballard Farmers Market" value="${esc(b.title)}">
+    <div class="grid2"><div><label>Date</label><input id="bd" type="date" required value="${esc(b.date)}"></div>
+      <div><label>Type</label><select id="by">${['market','festival','brewery','private','catering','other'].map(x=>`<option ${b.type===x?'selected':''}>${x}</option>`).join('')}</select></div></div>
+    <div class="grid2"><div><label>Start</label><input id="bs" type="time" value="${esc(b.start)}"></div><div><label>End</label><input id="be" type="time" value="${esc(b.end)}"></div></div>
+    <label>Location name</label><input id="bl" placeholder="Ballard Ave NW" value="${esc(b.location)}">
+    <label>Address</label><input id="ba" placeholder="5345 Ballard Ave NW, Seattle" value="${esc(b.address)}">
+    <label>Status</label><select id="bst">${['confirmed','tentative','cancelled'].map(x=>`<option ${b.status===x?'selected':''}>${x}</option>`).join('')}</select>
+    <div class="check"><input id="bp" type="checkbox" ${b.public?'checked':''}><span>Show on website ("Find us")</span></div>
+    <label>Crew notes</label><textarea id="bn" rows="2">${esc(b.notes)}</textarea>
+    ${b.id?'':`<label>Post shifts now</label><div class="grid2"><input id="bnum" type="number" min="0" max="8" value="2"><input id="brole" value="Crew"></div>`}
+    <div class="row" style="gap:8px"><button class="grow">${b.id?'Save':'Add booking'}</button>${b.id?`<button type="button" class="ghost" onclick="S.edit=null;render()">Cancel</button>`:''}</div>
+  </form>
+  ${b.id?`<div class="card"><h3>Shifts</h3>${shifts.map(s=>`<div class="shift row"><div class="grow">${esc(s.role)} <span class="sub">${span(s.start,s.end)} · ${esc(s.claimedName||'open')}</span></div><button class="small danger" onclick="delShift('${s.id}')">Remove</button></div>`).join('')}
+    <div class="shift grid2"><input id="nsr" placeholder="Role (Crew, Lead)" value="Crew"><input id="nsp" placeholder="Pay (optional)"></div>
+    <div class="grid2"><input id="nss" type="time" value="${esc(b.start)}"><input id="nse" type="time" value="${esc(b.end)}"></div>
+    <button class="ghost" style="width:100%" onclick="addShift('${b.id}')">+ Add shift</button></div>
+    <button class="danger" style="width:100%;margin-top:6px" onclick="delBooking('${b.id}')">Delete booking</button>`:''}`;
+}
+async function saveBooking(ev){
+  ev.preventDefault();
+  const b={ id:S.edit&&S.edit.id, title:$('#bt').value, date:$('#bd').value, type:$('#by').value, start:$('#bs').value, end:$('#be').value,
+    location:$('#bl').value, address:$('#ba').value, status:$('#bst').value, public:$('#bp').checked, notes:$('#bn').value };
+  const n=b.id?0:Number($('#bnum').value||0), role=b.id?'':$('#brole').value;
+  await act(async()=>{ const id=await api('saveBooking',{booking:b}); for(let i=0;i<n;i++) await api('saveShift',{shift:{bookingId:id,role,start:b.start,end:b.end}}); S.edit=null; S.view='schedule'; }, b.id?'Saved':'Booking added');
+}
+const addShift=id=>act(()=>api('saveShift',{shift:{bookingId:id,role:$('#nsr').value,pay:$('#nsp').value,start:$('#nss').value,end:$('#nse').value}}),'Shift posted').then(()=>{S.edit=S.data.bookings.find(b=>b.id===id);render();});
+const delShift=id=>{ if(confirm('Remove this shift?')) act(()=>api('deleteShift',{id}),'Removed').then(()=>{ if(S.edit) S.edit=S.data.bookings.find(b=>b.id===S.edit.id); render(); }); };
+const delBooking=id=>{ if(confirm('Delete this booking and its shifts?')) act(()=>api('deleteBooking',{id}),'Deleted').then(()=>{S.edit=null;S.view='schedule';render();}); };
+function crewView(){
+  if(!S.staff){ api('staff').then(s=>{S.staff=s;render();}).catch(e=>toast(e.message)); return '<div class="empty">Loading crew…</div>'; }
+  return `<form class="card" onsubmit="addCrew(event)"><h3 style="margin-bottom:10px">Add crew</h3>
+    <label>Name (what they sign in with)</label><input id="cn" required>
+    <div class="grid2"><div><label>Phone</label><input id="cp" type="tel"></div><div><label>Starting PIN</label><input id="cpin" inputmode="numeric" pattern="\\d{4,8}" required placeholder="4–8 digits"></div></div>
+    <label>Email</label><input id="ce" type="email"><button style="width:100%">Add to crew</button></form>
+    ${S.staff.map(s=>`<div class="card row"><div class="grow"><div class="title" style="font-size:15px">${esc(s.name)}</div><div class="sub">${esc(s.role)}${s.phone?' · '+esc(s.phone):''}${s.active?'':' · inactive'}</div></div>
+      <button class="small ghost" onclick="resetPin('${s.id}','${esc(s.name)}')">New PIN</button></div>`).join('')}`;
+}
+const addCrew=ev=>{ ev.preventDefault(); act(()=>api('saveStaff',{staff:{name:$('#cn').value,phone:$('#cp').value,email:$('#ce').value,pin:$('#cpin').value}}),'Crew added').then(()=>{S.staff=null;render();}); };
+const resetPin=(id,name)=>{ const pin=prompt(`New PIN for ${name} (4–8 digits)`); if(pin) act(()=>api('saveStaff',{staff:{id,name,pin}}),'PIN updated'); };
+
+/* ---------- install ---------- */
+let deferredPrompt=null;
+addEventListener('beforeinstallprompt', e=>{ e.preventDefault(); deferredPrompt=e; render(); });
+const standalone=()=>matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent);
+function installBanner(){
+  if(standalone() || store.get('hideInstall')) return '';
+  if(deferredPrompt) return `<div class="card install row"><div class="grow"><div class="title" style="font-size:15px">Install SocialHub</div><div class="sub">Get it on your home screen.</div></div><button class="small" onclick="deferredPrompt.prompt();deferredPrompt=null">Install</button></div>`;
+  if(isIOS()) return `<div class="card install"><div class="title" style="font-size:15px">Add SocialHub to your home screen</div><div class="sub">Tap the Share button <b>⬆︎</b> at the bottom of Safari, then <b>Add to Home Screen</b>.</div><button class="small ghost" style="margin-top:8px" onclick="store.set('hideInstall',1);render()">Got it</button></div>`;
+  return '';
+}
+
+/* ---------- shell ---------- */
+const ICONS={
+  schedule:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  mine:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
+  admin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/></svg>',
+  more:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>'
+};
+function render(){
+  const app=$('#app');
+  if(!S.token){
+    app.innerHTML=`<div class="center"><img src="icons/icon-512.png" alt=""><h1 style="font-size:30px">SocialHub</h1><p class="sub" style="margin:4px 0 22px">Sourdough Social Club crew</p>
+      <form class="card" style="text-align:left" onsubmit="doLogin(event)"><label>Your name</label><input id="ln" autocomplete="username" required>
+      <label>PIN</label><input id="lp" type="password" inputmode="numeric" autocomplete="current-password" required><button style="width:100%">Sign in</button></form>
+      ${CFG.API_URL?'':'<p class="sub" style="color:var(--warn)">Not connected to the backend yet.</p>'}${installBanner()}</div>`;
+    return;
+  }
+  const admin=isAdmin(); const v=S.view;
+  let body = v==='schedule'?scheduleView(false) : v==='mine'?scheduleView(true) : v==='admin'?adminView() : moreView();
+  const tabs=[['schedule','Schedule'],['mine','My shifts']].concat(admin?[['admin','Owner']]:[]).concat([['more','More']]);
+  app.innerHTML=`<header><img src="icons/icon-192.png" alt=""><h1>${{schedule:'Schedule',mine:'My shifts',admin:'Owner',more:'More'}[v]}</h1><small>${esc(S.me.name)}</small></header>
+    <main>${installBanner()}${body}</main>
+    <nav>${tabs.map(([k,l])=>`<button class="${v===k?'on':''}" onclick="S.view='${k}';render();${k==='schedule'||k==='mine'?'load(true)':''}">${ICONS[k]}${l}${k==='admin'&&pending().length?`<span class="badge">${pending().length}</span>`:''}</button>`).join('')}</nav>`;
+}
+function moreView(){
+  return `<div class="card"><div class="title">${esc(S.me.name)}</div><div class="sub">${esc(S.me.role)}</div></div>
+    <div class="card"><div class="title" style="font-size:15px">Clocking in</div><div class="sub">Clock in and out on the Square register or the Square Team app at every shift.</div></div>
+    <button class="ghost" style="width:100%" onclick="load()">Refresh</button>
+    <button class="danger" style="width:100%;margin-top:10px" onclick="signOut()">Sign out</button>
+    <p class="sub" style="text-align:center;margin-top:20px">SocialHub v0.1 · Sourdough Social Club</p>`;
+}
+
+if('serviceWorker' in navigator) addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && S.token) load(true); });
+render(); load(true);
+</script>
+</body>
+</html>
