@@ -1,10 +1,10 @@
 /**
- * SSC App API v4
- * Container-bound Apps Script for the "SSC App Data" Google Sheet.
+ * SocialHub API v1
+ * Standalone Apps Script backed by the "SocialHub Data" Google Sheet (SHEET_ID below).
  *
  * Setup (one time):
- *  1. Create a new Google Sheet named "SSC App Data".
- *  2. Extensions > Apps Script. Replace Code.gs with this file. Save.
+ *  1. Create a Google Sheet named "SocialHub Data" and put its id in SHEET_ID.
+ *  2. Create a standalone Apps Script project (script.google.com), paste this file, save.
  *  3. Run the function `setup` once (approve the permissions prompt).
  *  4. Deploy > New deployment > Web app.
  *       Execute as: Me.   Who has access: Anyone.
@@ -26,11 +26,14 @@ const SHEETS = {
 // roles:  admin (platform + SSC owner), owner (future: other businesses), crew
 // shift status: open | requested | confirmed | pending_approval (future: owner-posted shifts)
 const DEFAULT_ORG = 'ssc';
+// The SocialHub Data spreadsheet. Standalone script, so it opens the sheet by id.
+const SHEET_ID = '1_MNaEuXZW-IKnzJIkprOl0Azxsg3P-qfHZe6_9JnpVg';
+function book() { return SpreadsheetApp.openById(SHEET_ID); }
 const SESSION_DAYS = 60;
 
 /* ---------------- setup ---------------- */
 function setup() {
-  const ss = SpreadsheetApp.getActive();
+  const ss = book();
   ss.setSpreadsheetTimeZone('America/Los_Angeles');
   Object.keys(SHEETS).forEach(function (name) {
     let sh = ss.getSheetByName(name);
@@ -157,7 +160,7 @@ function release(me, shiftId) {
 /* ---------------- owner actions ---------------- */
 function saveBooking(me, b) {
   if (!b || !b.date || !b.title) throw new Error('Date and title are required.');
-  const rec = {org: me.org, date: b.date, start: b.start || '', end: b.end || '', title: b.title, location: b.location || '', address: b.address || '',
+  const rec = {org: me.org, date: txt(b.date), start: txt(b.start), end: txt(b.end), title: b.title, location: b.location || '', address: b.address || '',
                type: b.type || 'market', public: !!b.public, status: b.status || 'confirmed', notes: b.notes || '', updated: new Date()};
   if (b.id) { findRow('Bookings', b.id, me.org); updateRow('Bookings', b.id, rec); return b.id; }
   rec.id = id(); rec.created = new Date(); append('Bookings', rec); logIt(me.id, 'add-booking', rec.title); return rec.id;
@@ -170,7 +173,7 @@ function deleteBooking(me, bid) {
 function saveShift(me, s) {
   if (!s || !s.bookingId) throw new Error('Shift needs a booking.');
   findRow('Bookings', s.bookingId, me.org);
-  const rec = {org: me.org, bookingId: s.bookingId, role: s.role || 'Crew', start: s.start || '', end: s.end || '', pay: s.pay || '', updated: new Date()};
+  const rec = {org: me.org, bookingId: s.bookingId, role: s.role || 'Crew', start: txt(s.start), end: txt(s.end), pay: s.pay || '', updated: new Date()};
   if (s.id) { updateRow('Shifts', s.id, rec); return s.id; }
   rec.id = id(); rec.claimedBy = ''; rec.status = 'open'; append('Shifts', rec); return rec.id;
 }
@@ -192,7 +195,7 @@ function saveStaff(me, st) {
 }
 
 /* ---------------- sheet helpers ---------------- */
-function sheet(name) { return SpreadsheetApp.getActive().getSheetByName(name); }
+function sheet(name) { return book().getSheetByName(name); }
 function rows(name) {
   const sh = sheet(name); const v = sh.getDataRange().getValues(); const head = v.shift();
   return v.filter(function (r) { return r.join('') !== ''; }).map(function (r) { const o = {}; head.forEach(function (h, i) { o[h] = r[i]; }); return o; });
@@ -221,6 +224,8 @@ function deleteWhere(name, fn) {
 }
 function withLock(fn) { const l = LockService.getScriptLock(); l.waitLock(20000); try { return fn(); } finally { l.releaseLock(); } }
 function logIt(staffId, action, detail) { append('Log', {ts: new Date(), staffId: staffId, action: action, detail: detail}); }
+// Store dates/times as plain text so Sheets doesn't convert them (1899 time values drift by minutes).
+function txt(v) { return v ? "'" + String(v) : ''; }
 function id() { return Utilities.getUuid().slice(0, 8); }
 function truthy(v) { return v === true || String(v).toUpperCase() === 'TRUE'; }
 function ymd(d) { if (!d) return ''; if (typeof d === 'string') return d.slice(0, 10); return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
