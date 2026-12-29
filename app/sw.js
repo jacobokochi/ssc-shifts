@@ -1,5 +1,5 @@
 // SocialHub service worker: caches the app shell so it opens instantly and offline.
-const CACHE = 'socialhub-v1';
+const CACHE = 'socialhub-v2';
 const SHELL = ['./', './index.html', './config.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
